@@ -1,0 +1,7 @@
+# Fail the install when a package loses the trusted publishing or provenance it used to have.
+trustPolicy: no-downgrade
+# Strict: when only a version younger than a day matches, the install fails instead of taking it.
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - "@assistant-ui/*"
+  - toolport

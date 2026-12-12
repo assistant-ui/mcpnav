@@ -1,0 +1,47 @@
+{
+  "name": "mcpnav",
+  "version": "0.1.2",
+  "description": "Open MCP servers by URL: browse a server, inspect a tool, call it.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "cli",
+    "agents"
+  ],
+  "author": "AgentbaseAI Inc.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/assistant-ui/mcpnav.git"
+  },
+  "homepage": "https://github.com/assistant-ui/mcpnav#readme",
+  "bugs": "https://github.com/assistant-ui/mcpnav/issues",
+  "type": "module",
+  "bin": {
+    "mcpnav": "./dist/bin.js"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "packageManager": "pnpm@12.28.0",
+  "scripts": {
+    "build": "aui-build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "toolport": "^0.4.0"
+  },
+  "devDependencies": {
+    "@assistant-ui/x-buildutils": "^0.0.34",
+    "@types/node": "^26.6.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}
