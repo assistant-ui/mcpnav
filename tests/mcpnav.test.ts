@@ -405,7 +405,7 @@ describe("cli", () => {
       code: 2,
       stdout: "",
       stderr:
-        "stdin was already read by --header-file -; pass write-only values with --<flag>-file <path>",
+        "stdin was already read by --header-file -; pass write-only values with --<flag>-file <path>, or the headers with --header-file <path>",
     });
     const tokenFile = join(home, "token.txt");
     await writeFile(tokenFile, "abc");

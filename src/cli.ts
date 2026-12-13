@@ -262,7 +262,7 @@ const run = async (nav: Nav, io: CliIo): Promise<number> => {
             readStdin: () =>
               Promise.reject(
                 new CliError(
-                  "stdin was already read by --header-file -; pass write-only values with --<flag>-file <path>",
+                  "stdin was already read by --header-file -; pass write-only values with --<flag>-file <path>, or the headers with --header-file <path>",
                   "invalid_args",
                 ),
               ),
