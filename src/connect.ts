@@ -1,12 +1,13 @@
 import {
   Client,
+  type AuthProvider,
   SdkHttpError,
   StreamableHTTPClientTransport,
   UnauthorizedError,
   type CallToolResult,
   type Tool,
 } from "@modelcontextprotocol/client";
-import { NavError } from "./errors";
+import { NavError, withToken } from "./errors";
 
 /** A live connection to one MCP server over Streamable HTTP. */
 export type Connection = {
@@ -30,9 +31,8 @@ const isAuthFailure = (error: unknown) =>
 /** A server that answered 401 or 403: it exists and wants credentials. */
 export const authError = (url: string, error: unknown) =>
   new NavError(
-    `${url} needs sign-in (${error instanceof SdkHttpError ? error.status : 401}). ` +
-      "mcpnav v1 has no OAuth; open it with a token: " +
-      `mcpnav open <name> ${url} --header-file <path|->, with a line "Authorization: Bearer <token>"`,
+    `${url} needs sign-in (${error instanceof SdkHttpError ? error.status : 401}); ` +
+      `open it with a token: ${withToken(url)}`,
     "unauthorized",
   );
 
@@ -43,10 +43,11 @@ export const describeError = (error: unknown) =>
       ? error.message
       : String(error);
 
-/** Connects with the official MCP client; a 401 or 403 throws an `unauthorized` NavError. */
+/** Connects with the official MCP client, signing in through `auth`; a 401 or 403 left throws an `unauthorized` NavError. */
 export const connect = async (
   url: string,
   headers: Record<string, string> = {},
+  auth?: AuthProvider,
 ): Promise<Connection> => {
   const client = new Client(
     { name: "mcpnav", version: "0.0.0" },
@@ -54,6 +55,7 @@ export const connect = async (
   );
   const transport = new StreamableHTTPClientTransport(new URL(url), {
     requestInit: { headers },
+    ...(auth ? { authProvider: auth } : {}),
   });
   const fail = (error: unknown): never => {
     if (isAuthFailure(error)) throw authError(url, error);

@@ -1,7 +1,15 @@
 import { CliError, runCli as runToolport, type CliIo } from "toolport/cli";
 import { exitCodeOf, NavError } from "./errors";
 import { formatPage } from "./format";
-import { browse, close, endpointOf, open, type Nav, type Page } from "./nav";
+import {
+  browse,
+  close,
+  endpointOf,
+  logout,
+  open,
+  type Nav,
+  type Page,
+} from "./nav";
 import { serve } from "./serve";
 import { COMMANDS } from "./store";
 
@@ -15,10 +23,13 @@ export const USAGE = `mcpnav: open MCP servers by URL
                                            bookmark a server; headers go to the keychain
   mcpnav ls                                bookmarks
   mcpnav close <name>                      remove a bookmark
+  mcpnav logout <url|name>                 forget a server's sign-in
   mcpnav serve                             an MCP server (stdio): open, browse, inspect, call
 
   <url> is a URL or a bare domain: mcpnav finds the server through
   /.well-known/mcp.json, /.well-known/ai-catalog.json or a server card.
+  A server that needs sign-in (MCP OAuth) gets it on first use: mcpnav
+  prints a code to approve, or opens the sign-in page in the browser.
   --header-file reads "Name: value" lines from a file, or from stdin with -,
   and goes before the tool name; everything after it is the tool's.
   --json prints JSON for scripts and agents.`;
@@ -151,7 +162,14 @@ const readHeaders = async (io: CliIo, paths: readonly string[]) => {
   return headers;
 };
 
-const run = async (nav: Nav, io: CliIo): Promise<number> => {
+const run = async (quiet: Nav, io: CliIo): Promise<number> => {
+  const nav: Nav = {
+    ...quiet,
+    signIn: {
+      stderr: io.stderr,
+      ...(io.openUrl ? { openUrl: io.openUrl } : {}),
+    },
+  };
   const {
     json,
     help,
@@ -175,17 +193,23 @@ const run = async (nav: Nav, io: CliIo): Promise<number> => {
     io.stdout(USAGE);
     return first === undefined && !help ? 1 : 0;
   }
-  if (first === "login")
-    // TODO(v2): MCP OAuth sign-in, with tokens in the keychain.
-    throw new NavError(
-      'mcpnav has no OAuth sign-in yet; open the server with a token: mcpnav open <name> <url> --header-file <path|->, with a line "Authorization: Bearer <token>"',
-      "unauthorized",
-    );
   if (first === "serve") {
     noHeaders("serve");
     if (more.length > 0 || json)
       throw new NavError("usage: mcpnav serve", "usage");
-    await serve(nav);
+    // An MCP client has no terminal to show a sign-in in: servers are signed in to from the CLI.
+    await serve(quiet);
+    return 0;
+  }
+  if (first === "logout") {
+    noHeaders("logout");
+    if (more.length !== 1)
+      throw new NavError("usage: mcpnav logout <url|name>", "usage");
+    const forgot = await logout(nav, more[0]!);
+    if (!json)
+      io.stdout(
+        forgot ? `signed out of ${more[0]}` : `no sign-in kept for ${more[0]}`,
+      );
     return 0;
   }
   if (first === "ls") {

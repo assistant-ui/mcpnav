@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +35,7 @@ export const defaultHome = () =>
   process.env.MCPNAV_HOME ?? join(homedir(), ".mcpnav");
 
 /** mcpnav's own commands; a bookmark can't take their names, nor toolport's `help` and `stream`. */
-export const COMMANDS = ["open", "close", "ls", "serve", "login"];
+export const COMMANDS = ["open", "close", "ls", "serve", "logout"];
 
 const RESERVED = new Set([...COMMANDS, "help", "stream"]);
 
@@ -49,33 +50,47 @@ export const checkName = (name: string) => {
     throw new NavError(`"${name}" is a command; pick another name`, "usage");
 };
 
+/** A JSON file in mcpnav's home that only its owner can read, replaced whole on each write. */
+export const jsonFile = <Shape extends { readonly version: 1 }>(
+  home: string,
+  name: string,
+  empty: () => Shape,
+) => {
+  const path = join(home, name);
+  return {
+    path,
+    read: async (): Promise<Shape> => {
+      let text: string;
+      try {
+        text = await readFile(path, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return empty();
+        throw error;
+      }
+      const file = JSON.parse(text) as Shape;
+      if (file.version !== 1)
+        throw new NavError(
+          `${path} has version ${String(file.version)}; this mcpnav reads version 1`,
+          "error",
+        );
+      return file;
+    },
+    write: async (file: Shape) => {
+      await mkdir(home, { recursive: true, mode: 0o700 });
+      const temp = `${path}.${process.pid}.${randomUUID()}.tmp`;
+      await writeFile(temp, `${JSON.stringify(file, null, 2)}\n`, {
+        mode: 0o600,
+      });
+      await rename(temp, path);
+    },
+  };
+};
+
 export const bookmarkStore = (home = defaultHome()) => {
-  const path = join(home, "servers.json");
-  const read = async (): Promise<File> => {
-    let text: string;
-    try {
-      text = await readFile(path, "utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT")
-        return { version: 1, servers: {} };
-      throw error;
-    }
-    const file = JSON.parse(text) as File;
-    if (file.version !== 1)
-      throw new NavError(
-        `${path} has version ${String(file.version)}; this mcpnav reads version 1`,
-        "error",
-      );
-    return file;
-  };
-  const write = async (file: File) => {
-    await mkdir(home, { recursive: true, mode: 0o700 });
-    const temp = `${path}.${process.pid}.tmp`;
-    await writeFile(temp, `${JSON.stringify(file, null, 2)}\n`, {
-      mode: 0o600,
-    });
-    await rename(temp, path);
-  };
+  const { path, read, write } = jsonFile<File>(home, "servers.json", () => ({
+    version: 1,
+    servers: {},
+  }));
   return {
     path,
     list: async () => (await read()).servers,

@@ -7,6 +7,7 @@ import { runCli } from "../src/cli";
 import type { Secrets } from "../src/keychain";
 import type { Nav } from "../src/nav";
 import { resolve } from "../src/resolve";
+import { oauthStore } from "../src/oauth";
 import { navToolkit } from "../src/serve";
 import { bookmarkStore } from "../src/store";
 import { json, mcp, secureMcp, serveFixture } from "./fixture";
@@ -30,7 +31,11 @@ beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), "mcpnav-"));
   const memory = memorySecrets();
   saved = memory.saved;
-  nav = { store: bookmarkStore(home), secrets: memory.secrets };
+  nav = {
+    store: bookmarkStore(home),
+    secrets: memory.secrets,
+    oauth: oauthStore(home),
+  };
 });
 
 afterEach(async () => {
@@ -211,7 +216,7 @@ describe("resolve", () => {
   it("stops at a 401 with the --header-file way in", async () => {
     const origin = await fixture(() => ({ "/mcp": secureMcp }));
     await expect(resolve(`${origin}/mcp`)).rejects.toThrow(
-      `${origin}/mcp needs sign-in (401). mcpnav v1 has no OAuth; open it with a token: ` +
+      `${origin}/mcp needs sign-in (401); open it with a token: ` +
         `mcpnav open <name> ${origin}/mcp --header-file <path|->, with a line "Authorization: Bearer <token>"`,
     );
   });

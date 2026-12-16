@@ -57,7 +57,17 @@ Everything after the tool name goes to toolport's CLI as typed: flags from the i
   ```
 
 - Headers go only to the origin you typed. When discovery points to another origin, `open` and inline calls with headers refuse and name that URL; open it directly if you trust it. Without headers, discovery follows it.
-- A server that answers 401 or 403 fails with exit 3. OAuth sign-in isn't supported yet.
+- A server that answers 401 or 403 and offers no sign-in fails with exit 3.
+
+## Sign-in
+
+A server that answers 401 with MCP OAuth (its `WWW-Authenticate` names its resource metadata) gets a sign-in on first use, for `mcpnav <url>` and `mcpnav open <name> <url>` alike:
+
+- mcpnav finds the authorization server and registers itself there (dynamic client registration), once per authorization server.
+- Where the server grants mcpnav the device grant, it prints a link and a code to approve from any device. Otherwise it opens the sign-in page in the browser (on a terminal; elsewhere it prints the link) and takes the answer on a localhost redirect.
+- Tokens stay in `~/.mcpnav/oauth.json` (owner-only), by server, never printed; mcpnav refreshes them before they expire, keeping each rotated refresh token.
+- `mcpnav logout <url|name>` forgets a server's tokens. `mcpnav serve` signs in to no new server: sign in from the CLI first.
+- Headers with their own `Authorization` take the place of sign-in.
 
 ## MCP server
 

@@ -1,3 +1,4 @@
+import type { AuthProvider } from "@modelcontextprotocol/client";
 import { connect, describeError, type Connection } from "./connect";
 import { NavError } from "./errors";
 
@@ -11,11 +12,7 @@ export type Card = {
 export type Resolved = {
   readonly connection: Connection;
   readonly via:
-    | "endpoint"
-    | "mcp.json"
-    | "ai-catalog.json"
-    | "server-card"
-    | "direct";
+    "endpoint" | "mcp.json" | "ai-catalog.json" | "server-card" | "direct";
   readonly card: Card;
 };
 
@@ -164,10 +161,12 @@ const pick = (source: string, candidates: Candidate[]): Candidate => {
  * order: the URL itself as an endpoint (when it has a path),
  * /.well-known/mcp.json, /.well-known/ai-catalog.json, the URL as a server
  * card (when it has a path), then <origin>/mcp and the origin itself.
+ * `auth` signs in to the endpoint it is given, when it gives one.
  */
 export const resolve = async (
   input: string,
   headers: Record<string, string> = {},
+  auth: (url: string) => AuthProvider | undefined = () => undefined,
 ): Promise<Resolved> => {
   const target = parseTarget(input);
   const { origin } = target;
@@ -175,7 +174,7 @@ export const resolve = async (
   const tried: string[] = [];
   const attempt = async (url: string) => {
     try {
-      return await connect(url, headers);
+      return await connect(url, headers, auth(url));
     } catch (error) {
       if (error instanceof NavError) throw error;
       tried.push(`${url} (${describeError(error)})`);
@@ -200,7 +199,7 @@ export const resolve = async (
         "usage",
       );
     try {
-      return { connection: await connect(url, headers), via, card };
+      return { connection: await connect(url, headers, auth(url)), via, card };
     } catch (error) {
       if (error instanceof NavError) throw error;
       throw new NavError(

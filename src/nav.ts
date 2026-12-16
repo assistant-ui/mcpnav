@@ -3,7 +3,8 @@ import { validateArgs, type JsonSchema } from "toolport";
 import { connect, type Connection } from "./connect";
 import { NavError } from "./errors";
 import type { Secrets } from "./keychain";
-import { resolve, type Card } from "./resolve";
+import { authorizedFetch, type OAuthStore, type SignIn } from "./oauth";
+import { parseTarget, resolve, type Card } from "./resolve";
 import {
   checkName,
   isFresh,
@@ -15,6 +16,26 @@ import {
 export type Nav = {
   readonly store: BookmarkStore;
   readonly secrets: Secrets;
+  readonly oauth: OAuthStore;
+  /** Where a sign-in shows its link or code; without it, a server that needs one fails. */
+  readonly signIn?: SignIn;
+};
+
+const hasAuthorization = (headers: Record<string, string>) =>
+  Object.keys(headers).some((name) => name.toLowerCase() === "authorization");
+
+/** OAuth for each endpoint, unless the headers bring their own Authorization. */
+const authOf = (nav: Nav, headers: Record<string, string>) => (url: string) =>
+  hasAuthorization(headers) ? undefined : nav.oauth.provider(url, nav.signIn);
+
+/** The endpoint as toolport's CLI takes it: OAuth through its fetch, unless the headers bring their own Authorization. */
+const endpointWith = (
+  nav: Nav,
+  url: string,
+  headers: Record<string, string>,
+) => {
+  const auth = authOf(nav, headers)(url);
+  return { url, headers, ...(auth ? { fetch: authorizedFetch(auth) } : {}) };
 };
 
 /** A browse page: the server and its tools. */
@@ -70,7 +91,11 @@ export const open = async (
 ): Promise<Page & { name: string }> => {
   if (options.name !== undefined) checkName(options.name);
   const headers = options.headers ?? {};
-  const { connection, via, card } = await resolve(input, headers);
+  const { connection, via, card } = await resolve(
+    input,
+    headers,
+    authOf(nav, headers),
+  );
   let snapshot: Snapshot;
   try {
     snapshot = await listTools(connection, card);
@@ -159,9 +184,10 @@ const visit = async <Value>(
   if (!isUrlTarget(target)) {
     const bookmark = await bookmarkOf(nav, target, headers);
     const fresh = isFresh(bookmark.snapshot);
+    const saved = await savedHeaders(nav, target, bookmark);
     const connection =
       options.connect || !fresh
-        ? await connect(bookmark.url, await savedHeaders(nav, target, bookmark))
+        ? await connect(bookmark.url, saved, authOf(nav, saved)(bookmark.url))
         : undefined;
     try {
       let snapshot = bookmark.snapshot;
@@ -182,7 +208,11 @@ const visit = async <Value>(
       await connection?.close();
     }
   }
-  const { connection, card } = await resolve(target, headers);
+  const { connection, card } = await resolve(
+    target,
+    headers,
+    authOf(nav, headers),
+  );
   try {
     const snapshot = await listTools(connection, card);
     return await withPage({ url: connection.url, snapshot }, connection);
@@ -244,15 +274,28 @@ export const endpointOf = async (
   nav: Nav,
   target: string,
   headers: Record<string, string> = {},
-): Promise<{ url: string; headers: Record<string, string> }> => {
+): Promise<{
+  url: string;
+  headers: Record<string, string>;
+  fetch?: typeof fetch;
+}> => {
   if (isUrlTarget(target)) {
-    const { connection } = await resolve(target, headers);
+    const { connection } = await resolve(target, headers, authOf(nav, headers));
     await connection.close();
-    return { url: connection.url, headers };
+    return endpointWith(nav, connection.url, headers);
   }
   const bookmark = await bookmarkOf(nav, target, headers);
-  return {
-    url: bookmark.url,
-    headers: await savedHeaders(nav, target, bookmark),
-  };
+  return endpointWith(
+    nav,
+    bookmark.url,
+    await savedHeaders(nav, target, bookmark),
+  );
 };
+
+/** Forgets the OAuth tokens of a bookmark, or of an endpoint by its URL; false when there were none. */
+export const logout = async (nav: Nav, target: string) =>
+  nav.oauth.forget(
+    isUrlTarget(target)
+      ? parseTarget(target).href
+      : (await bookmarkOf(nav, target, {})).url,
+  );

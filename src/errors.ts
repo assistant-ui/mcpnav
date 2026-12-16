@@ -10,3 +10,7 @@ export class NavError extends Error {
 
 export const exitCodeOf = (code: NavError["code"]) =>
   code === "usage" ? 2 : code === "unauthorized" ? 3 : 1;
+
+/** The way in for a server mcpnav can't sign in to. */
+export const withToken = (url: string) =>
+  `mcpnav open <name> ${url} --header-file <path|->, with a line "Authorization: Bearer <token>"`;
