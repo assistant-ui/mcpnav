@@ -1,6 +1,6 @@
 {
   "name": "mcpnav",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Open MCP servers by URL: browse a server, inspect a tool, call it.",
   "keywords": [
     "mcp",
